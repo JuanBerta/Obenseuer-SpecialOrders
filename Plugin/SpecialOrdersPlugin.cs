@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -18,7 +18,7 @@ namespace SpecialOrdersMod
 	/// Only what that shop can stock (its own lists). Rarer things cost more and take longer. Delivery uses the
 	/// game's own mail (mailbox or parcel locker), with the game's saved timers. Pay up front or by invoice.
 	/// </summary>
-	[BepInPlugin("JuanBerta.Obenseuer.SpecialOrders", "Special Orders", "1.0.7")]
+	[BepInPlugin("JuanBerta.Obenseuer.SpecialOrders", "Special Orders", "1.0.8")]
 	public class SpecialOrdersPlugin : BaseUnityPlugin
 	{
 		internal static SpecialOrdersPlugin Instance;
@@ -32,6 +32,7 @@ namespace SpecialOrdersMod
 		internal static ConfigEntry<PayModes> Payment;
 		internal static ConfigEntry<DeliverTo> FurnitureTo;
 		internal static ConfigEntry<DeliverTo> ItemsTo;
+		internal static ConfigEntry<float> CompanionRange;
 		internal static ConfigEntry<float> FurnitureMinFee, FurnitureMaxFee, ItemCommonFee, ItemRareFee, InvoiceExtraFee;
 		internal static ConfigEntry<float> MinDays, MaxDays, RareExtraDays, MaxDeliveryDays;
 		internal static ConfigEntry<int> InvoiceDays, MaxOpenOrdersPerShop, MaxItemAmount;
@@ -48,6 +49,7 @@ namespace SpecialOrdersMod
 			ConfigDescription D(string t, int o, AcceptableValueBase r = null) { return new ConfigDescription(t, r, new ConfigurationManagerAttributes { Order = o }); }
 			OrdersKey = Config.Bind("General", "DeliveriesKey", new KeyboardShortcut(KeyCode.F8), D("Shows your orders on the way, anywhere (you can't order with it: ordering is a conversation option with the shopkeeper). Clear it to turn it off.", 100));
 			ShopRange = Config.Bind("General", "ShopSearchRange", 15f, D("How close (in meters) you must be to a trader's stall or a furniture shop for the special order option to appear in a conversation.", 96, new AcceptableValueRange<float>(2f, 20f)));
+			CompanionRange = Config.Bind("General", "CompanionShopRange", 12f, D("A trader that also sells furniture (or a furniture shop that also sells items) is two shops in the game, a few meters apart. The catalogue also lists the other kind of shop if it is within this many meters of the first one. 0 = off.", 95, new AcceptableValueRange<float>(0f, 50f)));
 			StallTalk = Config.Bind("General", "CounterConversation", true, D("Using a market stall or a furniture shop counter first asks what you want: trade, place a special order, or goodbye (those shops have no conversation of their own).", 97));
 			ShopButton = Config.Bind("General", "ShopScreenButton", false, D("Also show a \"Special order\" button on trade screens and furniture shop menus.", 96));
 			ArrivalNotice = Config.Bind("General", "ArrivalNotification", true, D("Show a notification when a special order arrives.", 98));
@@ -156,9 +158,47 @@ namespace SpecialOrdersMod
 			{
 				if (shop is FurnitureShop fs) { if (AllowsFurniture) FurnitureOffers(fs); }
 				else if (shop is Trade tr) { if (AllowsItems) ItemOffers(tr); }
+				AddCompanionOffers(shop);
 			}
 			catch (Exception e) { Warn("Catalogue: " + e.Message); }
 			Offers.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+		}
+
+		// A trader that also sells furniture (OS Mining Services, say) is a Trade and a FurnitureShop a few meters apart.
+		// List the nearest shop of the other kind too; the order is still placed under the first shop's name.
+		private static void AddCompanionOffers(object shop)
+		{
+			if (CompanionRange == null || CompanionRange.Value <= 0f) return;
+			Component c = shop as Component;
+			if (c == null) return;
+			string name = ShopName, key = ShopKey;
+			try
+			{
+				if (shop is Trade && AllowsFurniture)
+				{
+					FurnitureShop best = null; float bd = CompanionRange.Value;
+					foreach (FurnitureShop f in UnityEngine.Object.FindObjectsByType<FurnitureShop>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+					{
+						if (f.gameObject.scene != c.gameObject.scene) continue;
+						float d = Vector3.Distance(f.transform.position, c.transform.position);
+						if (d <= bd) { bd = d; best = f; }
+					}
+					if (best != null) { Log("Companion furniture shop '" + best.title + "' for '" + name + "' (" + bd.ToString("0.0") + " m)."); FurnitureOffers(best); }
+				}
+				else if (shop is FurnitureShop && AllowsItems)
+				{
+					Trade best = null; float bd = CompanionRange.Value;
+					foreach (Trade t in UnityEngine.Object.FindObjectsByType<Trade>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+					{
+						if (t.gameObject.scene != c.gameObject.scene) continue;
+						float d = Vector3.Distance(t.transform.position, c.transform.position);
+						if (d <= bd) { bd = d; best = t; }
+					}
+					if (best != null) { Log("Companion trader '" + best.title + "' for '" + name + "' (" + bd.ToString("0.0") + " m)."); ItemOffers(best); }
+				}
+			}
+			catch (Exception e) { Warn("Companion shop: " + e.Message); }
+			finally { if (name != null) { ShopName = name; ShopKey = key; } }
 		}
 
 		private static float Discount()

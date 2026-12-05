@@ -1,4 +1,7 @@
-﻿# Changelog
+# Changelog
+
+## 1.0.8
+- A trader that also sells furniture (OS Mining Services, for example) now lists both: its items and the furniture and workstations of the furniture shop next to it. Before, only one of the two showed. New setting CompanionShopRange (default 12 m, 0 = off). The order is still placed and billed under the shop you are talking to.
 
 ## 1.0.7
 - Orders on the way: only 3 show at a time and the rest scroll inside their own box, so they no longer push the catalogue off the screen.
