@@ -1,3 +1,4 @@
+using OS.Items;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -18,7 +19,7 @@ namespace SpecialOrdersMod
 	/// Only what that shop can stock (its own lists). Rarer things cost more and take longer. Delivery uses the
 	/// game's own mail (mailbox or parcel locker), with the game's saved timers. Pay up front or by invoice.
 	/// </summary>
-	[BepInPlugin("JuanBerta.Obenseuer.SpecialOrders", "Special Orders", "1.0.8")]
+	[BepInPlugin("JuanBerta.Obenseuer.SpecialOrders", "Special Orders", "1.0.9")]
 	public class SpecialOrdersPlugin : BaseUnityPlugin
 	{
 		internal static SpecialOrdersPlugin Instance;
@@ -36,7 +37,7 @@ namespace SpecialOrdersMod
 		internal static ConfigEntry<float> FurnitureMinFee, FurnitureMaxFee, ItemCommonFee, ItemRareFee, InvoiceExtraFee;
 		internal static ConfigEntry<float> MinDays, MaxDays, RareExtraDays, MaxDeliveryDays;
 		internal static ConfigEntry<int> InvoiceDays, MaxOpenOrdersPerShop, MaxItemAmount;
-		internal static ConfigEntry<bool> HagglingDiscount;
+		internal static ConfigEntry<bool> HagglingDiscount, OrderLiquids;
 		internal static ConfigEntry<string> OptionText;
 		internal static ConfigEntry<bool> ArrivalNotice, MailboxHint, ShopButton, StallTalk;
 		internal static ConfigEntry<float> ShopRange;
@@ -65,6 +66,7 @@ namespace SpecialOrdersMod
 			ItemCommonFee = Config.Bind("Fees", "ItemCommonFee", 0.5f, D("Ordering fee for a trader's common items (0.5 = +50%). Items cost more to order than furniture.", 90, new AcceptableValueRange<float>(0f, 10f)));
 			ItemRareFee = Config.Bind("Fees", "ItemRareFee", 1.5f, D("Ordering fee for a trader's rare items (1.5 = +150%).", 85, new AcceptableValueRange<float>(0f, 10f)));
 			MaxItemAmount = Config.Bind("Fees", "MaxItemsPerOrder", 100, D("Most items of one kind in one order. Type the amount in the box, use - and + (Shift for steps of 10), or MAX.", 80, new AcceptableValueRange<int>(1, 9999)));
+			OrderLiquids = Config.Bind("General", "OrderLiquids", true, D("Traders whose bottles and jerrycans come filled (Fredrik: Mercury, Sulphuric Acid, Heavy Water...) also offer each container full of each liquid they stock.", 89));
 			MinDays = Config.Bind("Delivery", "MinDays", 1f, D("Fewest in-game days for a delivery.", 100, new AcceptableValueRange<float>(0f, 14f)));
 			MaxDays = Config.Bind("Delivery", "MaxDays", 2f, D("Most in-game days for a common thing.", 95, new AcceptableValueRange<float>(0f, 14f)));
 			MaxDeliveryDays = Config.Bind("Delivery", "MaxDeliveryDays", 1f, D("No order takes longer than this many in-game days, whatever the other delivery settings say (1 = at most one day).", 100, new AcceptableValueRange<float>(0.05f, 14f)));
@@ -97,6 +99,7 @@ namespace SpecialOrdersMod
 			public string Name;
 			public Furniture Furniture;
 			public Item Item;
+			public object[] Meta;       // item meta to deliver (a container filled with a liquid); null = the item's default
 			public float StockChance;   // how often the shop has it in stock (0..1)
 			public bool Rare;
 			public float Fee;           // ordering fee share
@@ -271,6 +274,21 @@ namespace SpecialOrdersMod
 			float disc = Discount();
 			bool rm = trade.purchasePriceMode == Trade.PriceMode.OnlyRM;
 			var seen = new HashSet<int>();
+			var containers = new List<KeyValuePair<Item, bool>>();
+			Action<Item, object[], string, bool> offer = (it, meta, name, rare) =>
+			{
+				float fee = rare ? ItemRareFee.Value : ItemCommonFee.Value;
+				float baseOc = Trade.GetItemPrice(it, -1, meta, Money.Currency.OC, trade.basePurchasePrice);
+				float price = baseOc * (1f + fee) * (1f - disc);
+				var o = new Offer
+				{
+					Name = name, Item = it, Meta = meta, Rare = rare, Fee = fee, StockChance = rare ? 0.2f : 0.8f,
+					Days = Mathf.Min(MaxDeliveryDays.Value, Mathf.Lerp(MinDays.Value, Mathf.Max(MinDays.Value, MaxDays.Value), 0.5f) + (rare ? RareExtraDays.Value : 0f))
+				};
+				if (rm) o.Rm = Mathf.Max(0.01f, Mathf.Round(Money.instance.OcToRmConvert(price) * 100f) / 100f);
+				else o.Oc = Mathf.Max(1, Mathf.CeilToInt(price));
+				Offers.Add(o);
+			};
 			Action<List<int>, bool> add = (ids, rare) =>
 			{
 				if (ids == null) return;
@@ -279,22 +297,42 @@ namespace SpecialOrdersMod
 					if (!seen.Add(id)) continue;
 					Item it = ItemDatabase.instance != null ? ItemDatabase.instance.FetchItemByID(id) : null;
 					if (it == null || id <= 1) continue;   // not money
-					float fee = rare ? ItemRareFee.Value : ItemCommonFee.Value;
-					float baseOc = Trade.GetItemPrice(it, -1, it.CloneMeta(), Money.Currency.OC, trade.basePurchasePrice);
-					float price = baseOc * (1f + fee) * (1f - disc);
-					var o = new Offer
-					{
-						Name = it.Title, Item = it, Rare = rare, Fee = fee, StockChance = rare ? 0.2f : 0.8f,
-						Days = Mathf.Min(MaxDeliveryDays.Value, Mathf.Lerp(MinDays.Value, Mathf.Max(MinDays.Value, MaxDays.Value), 0.5f) + (rare ? RareExtraDays.Value : 0f))
-					};
-					if (rm) o.Rm = Mathf.Max(0.01f, Mathf.Round(Money.instance.OcToRmConvert(price) * 100f) / 100f);
-					else o.Oc = Mathf.Max(1, Mathf.CeilToInt(price));
-					Offers.Add(o);
+					offer(it, null, it.Title, rare);
+					if (ItemMetaUtilities.GetMetaOfType<ItemLiquidData>(it.Meta) != null) containers.Add(new KeyValuePair<Item, bool>(it, rare));
 				}
 			};
 			if (corner != null) { add(corner.Select(i => i.ID).ToList(), false); return; }
 			add(cat.ItemCommon, false);
 			add(cat.ItemRare, true);
+			LiquidOffers(cat, containers, offer);
+		}
+
+		// A shop's bottles and jerrycans come filled with one of its liquids (Fredrik: Mercury, Sulphuric Acid, Heavy Water...).
+		// Offer each container full of each liquid it can hold, priced like the game prices a filled container.
+		private static void LiquidOffers(StorageSpawnCategory cat, List<KeyValuePair<Item, bool>> containers, Action<Item, object[], string, bool> offer)
+		{
+			if (!OrderLiquids.Value || containers.Count == 0 || cat.MetaValues == null) return;
+			ItemLiquidData.SpawnInfo lq = cat.MetaValues.liquid;
+			if (lq == null || lq.liquidItems == null || lq.liquidItems.Length == 0) return;
+			foreach (var c in containers)
+			{
+				var done = new HashSet<int>();
+				for (int i = 0; i < lq.liquidItems.Length; i++)
+				{
+					try
+					{
+						ItemReference r = lq.liquidItems[i];
+						if (r == null || r.Item == null || !done.Add(r.ID)) continue;
+						if (lq.allowedContainers != null && lq.allowedContainers.ContainsKey(i) && lq.allowedContainers[i] != null && lq.allowedContainers[i].ID != c.Key.ID) continue;
+						object[] meta = c.Key.CloneMeta(true);
+						ItemLiquidData ld = ItemMetaUtilities.GetMetaOfType<ItemLiquidData>(meta);
+						if (ld == null) break;
+						meta = c.Key.CloneMetaAndSetLiquid(r.Item, meta, ld.GetLiquidMaxAmount(), out float _);
+						offer(c.Key, meta, r.Item.Title + " (" + c.Key.Title + ")", c.Value);
+					}
+					catch (Exception e) { Warn("Liquid offer: " + e.Message); }
+				}
+			}
 		}
 
 		// ---- Corner Shops (the hotel and motel keepers' shops from that mod) ----
@@ -452,7 +490,7 @@ namespace SpecialOrdersMod
 				}
 				else
 				{
-					var mail = new MailController.ItemMail { mailName = mailName, item = new ItemReference(o.Item), amount = amount, meta = o.Item.CloneMeta() };
+					var mail = new MailController.ItemMail { mailName = mailName, item = new ItemReference(o.Item), amount = amount, meta = o.Meta != null ? Item.CloneMeta(o.Meta, true) : o.Item.CloneMeta() };
 					MailController.instance.SendMail(mail, ItemsTo.Value == DeliverTo.ParcelLocker ? MailController.Target.PlayerParcelLocker : MailController.Target.Player, delay);
 				}
 			}

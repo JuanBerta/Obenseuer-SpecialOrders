@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.9
+- Traders whose bottles and jerrycans come filled (Fredrik: Mercury, Sulphuric Acid, Heavy Water, Agar...) now offer each container full of each liquid it can hold, for example "Mercury (Glass Bottle)", priced like the game prices a filled container. New setting General > OrderLiquids (on by default).
+
 ## 1.0.8
 - A trader that also sells furniture (OS Mining Services, for example) now lists both: its items and the furniture and workstations of the furniture shop next to it. Before, only one of the two showed. New setting CompanionShopRange (default 12 m, 0 = off). The order is still placed and billed under the shop you are talking to.
 
