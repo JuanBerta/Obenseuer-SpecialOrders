@@ -17,7 +17,6 @@ namespace SpecialOrdersMod
 		private static string search = "";
 		private static CursorLockMode prevLock;
 		private static bool prevVisible;
-		private static UnityEngine.EventSystems.EventSystem pausedEvents;
 		private static GameObject holder;
 
 		internal static void ResetView() { scroll = Vector2.zero; search = ""; }
@@ -36,7 +35,7 @@ namespace SpecialOrdersMod
 
 		private static void Choose(Action a) { pending = a; }
 
-		// While open the window owns the mouse: the game's controls and the shop screen underneath are paused.
+		// While open the window owns the mouse: the game's own controls are paused.
 		internal static void SetOpen(bool open)
 		{
 			if (open == Open) return;
@@ -44,12 +43,9 @@ namespace SpecialOrdersMod
 			{
 				prevLock = Cursor.lockState;
 				prevVisible = Cursor.visible;
-				try
-				{
-					pausedEvents = UnityEngine.EventSystems.EventSystem.current;
-					if (pausedEvents != null && pausedEvents.enabled) pausedEvents.enabled = false; else pausedEvents = null;
-				}
-				catch (Exception) { pausedEvents = null; }
+				// The game's EventSystem is deliberately NOT switched off here (1.0.9 and older did). Switching it off and
+				// on again can leave every menu dead: no clicks and no way to close them until the scene changes.
+				// ControlsDisabled below already stops the game's own controls.
 				try
 				{
 					if (holder == null) { holder = new GameObject("SpecialOrders_Window"); UnityEngine.Object.DontDestroyOnLoad(holder); }
@@ -59,14 +55,13 @@ namespace SpecialOrdersMod
 			}
 			else
 			{
-				try { if (pausedEvents != null) pausedEvents.enabled = true; } catch (Exception) { }
-				pausedEvents = null;
 				try { if (holder != null && GameController.instance != null) GameController.instance.ControlsEnabled(holder); } catch (Exception) { }
 				Cursor.lockState = prevLock;
 				Cursor.visible = prevVisible;
 				GUI.FocusControl(null);
 			}
 			Open = open;
+			SpecialOrdersPlugin.Log(open ? (DialogShop != null ? "Counter dialog opened." : "Window opened.") : "Window closed.");
 		}
 
 		internal static void LateTick()

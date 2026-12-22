@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.10
+- The window no longer switches the game's menu input off and on. That could leave every menu unresponsive until you changed area.
+
 ## 1.0.9
 - Traders whose bottles and jerrycans come filled (Fredrik: Mercury, Sulphuric Acid, Heavy Water, Agar...) now offer each container full of each liquid it can hold, for example "Mercury (Glass Bottle)", priced like the game prices a filled container. New setting General > OrderLiquids (on by default).
 
