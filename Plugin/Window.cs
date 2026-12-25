@@ -256,7 +256,7 @@ namespace SpecialOrdersMod
 			{
 				GUILayout.BeginVertical(sCard);
 				GUILayout.Label("<b>" + o.What + "</b>", sHead);
-				GUILayout.Label((o.Arrived ? "<b>Arrived:</b> pick it up at your mailbox or parcel locker" : "Arrives in " + SpecialOrdersPlugin.When(o.Minutes)) + (o.Shop.Length > 0 ? "  ·  from " + o.Shop : ""), sText);
+				GUILayout.Label((o.Arrived ? "<b>Arrived:</b> pick it up at your mailbox or parcel locker" : "Arrives in " + SpecialOrdersPlugin.When(o.Minutes)) + (o.Market ? "  (O-Market)" : "") + (o.Shop.Length > 0 ? "  ·  from " + o.Shop : ""), sText);
 				GUILayout.EndVertical();
 			}
 			if (boxed) GUILayout.EndScrollView();

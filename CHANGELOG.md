@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.11
+- Orders placed through the OS/Net O-Market (if you use that mod) are now listed under "On the way" too, marked (O-Market), with arrival notices. They do not count toward the 3-orders-per-shop limit.
+
 ## 1.0.10
 - The window no longer switches the game's menu input off and on. That could leave every menu unresponsive until you changed area.
 

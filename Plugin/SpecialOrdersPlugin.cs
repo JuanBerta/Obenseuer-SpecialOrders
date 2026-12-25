@@ -19,7 +19,7 @@ namespace SpecialOrdersMod
 	/// Only what that shop can stock (its own lists). Rarer things cost more and take longer. Delivery uses the
 	/// game's own mail (mailbox or parcel locker), with the game's saved timers. Pay up front or by invoice.
 	/// </summary>
-	[BepInPlugin("JuanBerta.Obenseuer.SpecialOrders", "Special Orders", "1.0.10")]
+	[BepInPlugin("JuanBerta.Obenseuer.SpecialOrders", "Special Orders", "1.0.11")]
 	public class SpecialOrdersPlugin : BaseUnityPlugin
 	{
 		internal static SpecialOrdersPlugin Instance;
@@ -376,7 +376,12 @@ namespace SpecialOrdersMod
 
 		// ---- Orders on the way (read from the game's own mail queue) ----
 
-		internal struct OnTheWay { public string What; public string Shop; public int Minutes; public bool Arrived; }
+		internal struct OnTheWay { public string What; public string Shop; public int Minutes; public bool Arrived; public bool Market; }
+
+		// Orders placed through the OS/Net mod's O-Market are listed here too. OS/Net names its parcels "O-Market: <what> (from <shop>)".
+		// They are only shown: the per-shop order limit and the delivery time cap still apply to special orders alone.
+		private const string MarketPrefix = "O-Market: ";
+		private static bool IsOrder(string mailName) { return mailName != null && (mailName.StartsWith(MailPrefix) || mailName.StartsWith(MarketPrefix)); }
 
 		internal static List<OnTheWay> OrdersOnTheWay()
 		{
@@ -388,36 +393,38 @@ namespace SpecialOrdersMod
 				foreach (var kv in mc.unprocessedMail)
 				{
 					var m = kv.Key;
-					if (m == null || m.mailName == null || !m.mailName.StartsWith(MailPrefix)) continue;
+					if (m == null || !IsOrder(m.mailName)) continue;
 					list.Add(Parse(m.mailName, kv.Value != null ? kv.Value.remainingInSeconds / 60 : 0, false));
 				}
 				foreach (var m in mc.receivedMail)
-					if (m != null && m.mailName != null && m.mailName.StartsWith(MailPrefix)) list.Add(Parse(m.mailName, 0, true));
+					if (m != null && IsOrder(m.mailName)) list.Add(Parse(m.mailName, 0, true));
 				foreach (var m in mc.receivedPackages)
-					if (m != null && m.mailName != null && m.mailName.StartsWith(MailPrefix)) list.Add(Parse(m.mailName, 0, true));
+					if (m != null && IsOrder(m.mailName)) list.Add(Parse(m.mailName, 0, true));
 			}
 			catch (Exception) { }
 			list.Sort((a, b) => a.Arrived != b.Arrived ? (a.Arrived ? -1 : 1) : a.Minutes.CompareTo(b.Minutes));
 			return list;
 		}
 
-		// Mail name: "Special order: <what> (from <shop>)"
+		// Mail name: "Special order: <what> (from <shop>)" or "O-Market: <what> (from <shop>)"
 		private static OnTheWay Parse(string name, int minutes, bool arrived)
 		{
-			string body = name.Length > MailPrefix.Length + 2 ? name.Substring(MailPrefix.Length + 2) : name;
+			bool market = name.StartsWith(MarketPrefix);
+			int colon = name.IndexOf(": ", StringComparison.Ordinal);
+			string body = colon >= 0 ? name.Substring(colon + 2) : name;
 			string shop = "";
 			int at = body.LastIndexOf(" (from ");
 			if (at > 0 && body.EndsWith(")")) { shop = body.Substring(at + 7, body.Length - at - 8); body = body.Substring(0, at); }
-			return new OnTheWay { What = body, Shop = shop, Minutes = minutes, Arrived = arrived };
+			return new OnTheWay { What = body, Shop = shop, Minutes = minutes, Arrived = arrived, Market = market };
 		}
 
 		private static void Arrived(string mailName, bool locker)
 		{
 			try
 			{
-				if (!ArrivalNotice.Value || string.IsNullOrEmpty(mailName) || !mailName.StartsWith(MailPrefix)) return;
+				if (!ArrivalNotice.Value || !IsOrder(mailName)) return;
 				var o = Parse(mailName, 0, true);
-				Notify("Special order arrived", o.What + (o.Shop.Length > 0 ? " from " + o.Shop : "") + " is waiting at your " + (locker ? "parcel locker" : "mailbox") + ".");
+				Notify(o.Market ? "O-Market order arrived" : "Special order arrived", o.What + (o.Shop.Length > 0 ? " from " + o.Shop : "") + " is waiting at your " + (locker ? "parcel locker" : "mailbox") + ".");
 			}
 			catch (Exception) { }
 		}
@@ -430,13 +437,13 @@ namespace SpecialOrdersMod
 			{
 				var mc = MailController.instance;
 				foreach (var m in locker ? mc.receivedPackages : mc.receivedMail)
-					if (m != null && m.mailName != null && m.mailName.StartsWith(MailPrefix)) waiting++;
+					if (m != null && IsOrder(m.mailName)) waiting++;
 				foreach (var o in OrdersOnTheWay())
 					if (!o.Arrived) { coming++; next = Mathf.Min(next, o.Minutes); }
 			}
 			catch (Exception) { }
 			var parts = new List<string>();
-			if (waiting > 0) parts.Add(waiting + " special order" + (waiting > 1 ? "s" : "") + " here");
+			if (waiting > 0) parts.Add(waiting + " order" + (waiting > 1 ? "s" : "") + " here");
 			if (coming > 0) parts.Add(coming + " on the way, next in " + When(next));
 			return string.Join(", ", parts.ToArray());
 		}
@@ -444,7 +451,7 @@ namespace SpecialOrdersMod
 		internal static int OpenOrdersFrom(string shop)
 		{
 			int n = 0;
-			foreach (var o in OrdersOnTheWay()) if (!o.Arrived && o.Shop == shop) n++;
+			foreach (var o in OrdersOnTheWay()) if (!o.Arrived && !o.Market && o.Shop == shop) n++;
 			return n;
 		}
 
