@@ -2,9 +2,12 @@
 Order furniture and items a shop doesn't have in stock, and get them delivered a few days later. Ask the shopkeeper, pick from everything they can stock, pay now or by invoice. Rarer things cost more and take longer.
 
 === FILE DESCRIPTION ===
-Obenseuer-SpecialOrders-v1.0.10.rar : Special Orders 1.0.10 for BepInEx 6. Extract into the Obenseuer folder.
+Obenseuer-SpecialOrders-v1.0.11.rar : Special Orders 1.0.11 for BepInEx 6. Extract into the Obenseuer folder.
 
 === CHANGELOG (Nexus "Changelogs" tab) ===
+1.0.11
+- Orders placed through the OS/Net O-Market (if you use that mod) are now listed under On the way too, with arrival notices. They do not count toward the 3 orders per shop limit.
+
 1.0.10
 - The window no longer switches the game's menu input off and on. That could leave every menu unresponsive until you changed area.
 
